@@ -1,0 +1,1586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Hours &amp; Pay Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,700;0,900;1,700&display=swap" rel="stylesheet" />
+<!-- Supabase client (only actually used when USE_SUPABASE is true in CONFIG below). -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!--
+  ============================================================================
+  INTERNSHIP HOURS & PAY TRACKER  (multi-intern ready)
+  ============================================================================
+  A single-file web app. No build step, no install. Open it in a browser.
+
+  WHO USES IT
+  -----------
+  - Interns log their own hours. Each intern only sees their OWN entries.
+  - The boss has a view-only login and sees EVERYONE's hours, with an extra
+    "Intern" filter and per-intern breakdowns.
+
+  Two companies: Wolfworks and Goodword.
+  - Duration is auto-calculated. Hours group by week (Monday -> Sunday).
+  - Pay uses the rate STORED ON EACH ENTRY (so early $25/hr Wolfworks days
+    stay correct forever even if you change the default rate later).
+
+  LOGIN (simple version)
+  ----------------------
+  Users + passwords live in the USERS list in the CONFIG section below.
+  This is a lightweight gate: it scopes the UI and keeps honest people out.
+  It is NOT bank-grade security (a determined techie could read the raw data).
+  For true per-user privacy enforced by the database, switch to Supabase
+  accounts later (see README.md) — the `intern` field on every entry is
+  already in place, so that upgrade is small.
+
+  DATA STORAGE
+  ------------
+  Defaults to this browser's localStorage. To share live online, turn on
+  Supabase in CONFIG and follow README.md. Nothing else changes.
+  ============================================================================
+-->
+<style>
+  /* =====================================================================
+     DESIGN SYSTEM — Editorial · Copper · Playfair
+     Palette: near-black (#0F0E0C) · warm paper (#F5F2EC) · copper (#B86240)
+     No purple-to-blue gradients. No generic card grids.
+  ===================================================================== */
+  :root {
+    --ink:         #0F0E0C;
+    --ink-2:       #3A3830;
+    --paper:       #F5F2EC;
+    --white:       #FFFFFF;
+    --copper:      #B86240;
+    --copper-dim:  #E8D5C4;
+    --muted:       #7A7670;
+    --border:      #DDD9D2;
+    --border-dark: #B8B4AC;
+
+    --wolfworks:        #3D6B4F;
+    --wolfworks-bg:     #EBF3EE;
+    --wolfworks-border: #A8CDB6;
+    --goodword:         #8B5A2B;
+    --goodword-bg:      #F5EDE3;
+    --goodword-border:  #D4A87A;
+
+    --danger:        #9B2B2B;
+    --danger-bg:     #F8ECEC;
+    --danger-border: #D9A0A0;
+
+    /* Elevation */
+    --e1: 0 1px 3px rgba(15,14,12,.06), 0 1px 2px rgba(15,14,12,.04);
+    --e2: 0 4px 16px rgba(15,14,12,.09), 0 2px 6px rgba(15,14,12,.05);
+    --e3: 0 14px 48px rgba(15,14,12,.14), 0 6px 16px rgba(15,14,12,.08);
+
+    /* Shape */
+    --r-sm: 8px;
+    --r:    12px;
+    --r-lg: 20px;
+
+    /* Motion curves */
+    --spring:   cubic-bezier(0.34, 1.56, 0.64, 1);
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* =====================================================================
+     ANIMATIONS
+  ===================================================================== */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(22px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+  @keyframes slideLeft {
+    from { opacity: 0; transform: translateX(-18px); }
+    to   { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes lineDraw {
+    from { transform: scaleX(0); }
+    to   { transform: scaleX(1); }
+  }
+
+  /* Scroll-reveal base state */
+  .reveal {
+    opacity: 0;
+    transform: translateY(16px);
+    transition: opacity 0.6s var(--ease-out), transform 0.6s var(--ease-out);
+    will-change: transform, opacity;
+  }
+  .reveal.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* Respect prefers-reduced-motion */
+  @media (prefers-reduced-motion: reduce) {
+    .reveal { transition: none !important; opacity: 1 !important; transform: none !important; }
+    * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+
+  /* =====================================================================
+     BASE
+  ===================================================================== */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* =====================================================================
+     HEADER
+  ===================================================================== */
+  header.app {
+    background: var(--white);
+    border-bottom: 1px solid var(--border);
+    padding: 0 40px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 56px;
+    position: sticky; top: 0; z-index: 40;
+    box-shadow: var(--e1);
+  }
+
+  header.app .brand { display: flex; align-items: center; gap: 16px; }
+
+  header.app .brand-mark {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 19px; font-weight: 900;
+    color: var(--ink);
+    letter-spacing: -0.5px;
+    line-height: 1;
+  }
+  header.app .brand-mark em { font-style: normal; color: var(--copper); }
+
+  header.app .brand-sep { width: 1px; height: 18px; background: var(--border); }
+
+  header.app .brand-sub {
+    font-size: 11px; color: var(--muted);
+    font-weight: 400; letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  header.app .who { display: flex; align-items: center; gap: 14px; }
+  header.app .who-name { font-size: 12px; color: var(--muted); font-weight: 500; }
+
+  /* =====================================================================
+     BUTTONS
+  ===================================================================== */
+  button {
+    font-family: 'Inter', sans-serif;
+    font-size: 13px; font-weight: 600;
+    cursor: pointer;
+    padding: 9px 20px;
+    border-radius: var(--r-sm);
+    border: none;
+    background: var(--ink);
+    color: var(--paper);
+    transition: transform 0.2s var(--spring), box-shadow 0.2s var(--ease-out);
+    letter-spacing: 0.01em;
+    line-height: 1;
+    will-change: transform;
+  }
+  button:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(15,14,12,.22);
+  }
+  button:active {
+    transform: translateY(1px);
+    box-shadow: none;
+    transition-duration: 0.05s;
+  }
+
+  button.ghost {
+    background: transparent;
+    color: var(--ink-2);
+    border: 1px solid var(--border);
+    box-shadow: none;
+  }
+  button.ghost:hover { background: var(--paper); border-color: var(--border-dark); box-shadow: none; }
+
+  button.danger { background: var(--danger); color: #fff; }
+  button.danger:hover { box-shadow: 0 6px 20px rgba(155,43,43,.25); }
+
+  header.app .who button {
+    background: transparent;
+    color: var(--ink);
+    border: 1px solid var(--border);
+    padding: 6px 16px;
+    font-size: 12px;
+    box-shadow: none;
+  }
+  header.app .who button:hover { background: var(--paper); transform: none; box-shadow: none; }
+
+  .row-btns { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+
+  /* =====================================================================
+     LAYOUT
+  ===================================================================== */
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 48px 40px 100px; }
+
+  /* =====================================================================
+     CARDS — Asymmetric editorial: hero left, cluster right
+  ===================================================================== */
+  #cards { margin-bottom: 36px; }
+
+  .cards-layout {
+    display: grid;
+    grid-template-columns: 5fr 4fr;
+    gap: 16px;
+    align-items: start;
+  }
+
+  /* Hero card — dark field, large Playfair number */
+  .card-hero {
+    background: var(--ink);
+    color: var(--paper);
+    border-radius: var(--r-lg);
+    padding: 40px 36px 36px;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.45s var(--spring), box-shadow 0.3s var(--ease-out);
+    will-change: transform;
+    cursor: default;
+  }
+  /* Decorative rings — no gradient, just geometry */
+  .card-hero::before {
+    content: '';
+    position: absolute;
+    top: -60px; right: -60px;
+    width: 240px; height: 240px;
+    border-radius: 50%;
+    border: 1px solid rgba(245,242,236,.05);
+    pointer-events: none;
+  }
+  .card-hero::after {
+    content: '';
+    position: absolute;
+    bottom: -80px; right: 20px;
+    width: 320px; height: 320px;
+    border-radius: 50%;
+    border: 1px solid rgba(245,242,236,.03);
+    pointer-events: none;
+  }
+  .card-hero:hover { transform: translateY(-3px); box-shadow: var(--e3); }
+
+  .card-hero .label {
+    font-size: 9px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.14em;
+    color: rgba(245,242,236,.4);
+    margin-bottom: 18px;
+  }
+  .card-hero .copper-line {
+    display: block;
+    width: 28px; height: 2px;
+    background: var(--copper);
+    border-radius: 1px;
+    margin-bottom: 16px;
+    animation: lineDraw 0.8s var(--ease-out) 0.4s both;
+    transform-origin: left;
+  }
+  .card-hero .big {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 58px; font-weight: 900;
+    color: var(--paper);
+    letter-spacing: -2.5px; line-height: 0.9;
+    margin-bottom: 16px;
+    font-variant-numeric: tabular-nums;
+  }
+  .card-hero .sub { font-size: 13px; color: rgba(245,242,236,.45); line-height: 1.5; }
+
+  /* Supporting cluster — 2×2 grid */
+  .cards-cluster {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    padding: 20px;
+    transition: transform 0.38s var(--spring), box-shadow 0.28s var(--ease-out), border-color 0.2s;
+    will-change: transform;
+    cursor: default;
+  }
+  .card:hover { transform: translateY(-4px); box-shadow: var(--e2); border-color: var(--border-dark); }
+
+  .card .label {
+    font-size: 9px; font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.1em;
+    margin-bottom: 10px;
+  }
+  .card .big {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 26px; font-weight: 700;
+    color: var(--ink);
+    letter-spacing: -0.8px; line-height: 1;
+    margin-bottom: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .card .sub { font-size: 11px; color: var(--muted); }
+
+  .card.wolf { border-top: 2px solid var(--wolfworks); }
+  .card.wolf .big { color: var(--wolfworks); }
+  .card.good { border-top: 2px solid var(--goodword); }
+  .card.good .big { color: var(--goodword); }
+
+  /* =====================================================================
+     PANELS
+  ===================================================================== */
+  .panel {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    padding: 28px;
+    margin-bottom: 20px;
+    box-shadow: var(--e1);
+  }
+
+  .panel h2 {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 17px; font-weight: 700;
+    color: var(--ink); letter-spacing: -0.3px;
+    margin-bottom: 22px;
+  }
+
+  /* =====================================================================
+     FORM
+  ===================================================================== */
+  .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 18px; align-items: end; }
+
+  label.field {
+    display: flex; flex-direction: column; gap: 7px;
+    font-size: 9px; font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.12em;
+  }
+
+  input, select, textarea {
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    padding: 10px 13px;
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    background: var(--paper);
+    color: var(--ink);
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+    -webkit-appearance: none;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--copper);
+    box-shadow: 0 0 0 3px rgba(184,98,64,.12);
+    background: var(--white);
+  }
+  textarea { resize: vertical; min-height: 44px; }
+
+  /* =====================================================================
+     TOOLBAR
+  ===================================================================== */
+  .toolbar { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; justify-content: space-between; }
+  .toolbar .left { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
+
+  /* =====================================================================
+     CHIPS
+  ===================================================================== */
+  .chip {
+    display: inline-flex; align-items: center;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 10px; font-weight: 700;
+    letter-spacing: 0.05em;
+    border: 1px solid transparent;
+  }
+  .chip.wolf { background: var(--wolfworks-bg); color: var(--wolfworks); border-color: var(--wolfworks-border); }
+  .chip.good { background: var(--goodword-bg);  color: var(--goodword);  border-color: var(--goodword-border); }
+
+  /* =====================================================================
+     BOSS BOARD — Editorial intern cards
+  ===================================================================== */
+  .board-header { margin-bottom: 36px; }
+  .board-header h2 {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 38px; font-weight: 900;
+    color: var(--ink); letter-spacing: -1.5px; line-height: 1.1;
+  }
+
+  .intern-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+
+  .intern-box {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    padding: 28px;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.4s var(--spring), box-shadow 0.3s var(--ease-out), border-color 0.2s;
+    will-change: transform;
+  }
+
+  /* Copper reveal bar — animates in on hover */
+  .intern-box::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; height: 2px;
+    background: var(--copper);
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.35s var(--ease-out);
+  }
+  .intern-box:hover::before { transform: scaleX(1); }
+
+  .intern-box:hover {
+    transform: translateY(-6px);
+    box-shadow: var(--e3);
+    border-color: var(--border-dark);
+  }
+
+  .intern-box .name {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 22px; font-weight: 700;
+    color: var(--ink); letter-spacing: -0.3px;
+    margin-bottom: 3px;
+  }
+  .intern-box .hrs { font-size: 12px; color: var(--muted); margin-bottom: 24px; }
+
+  .intern-box .owed-label {
+    font-size: 9px; font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.12em;
+    margin-bottom: 6px;
+  }
+  .intern-box .owed {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 38px; font-weight: 900;
+    color: var(--danger);
+    letter-spacing: -2px; line-height: 1;
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 20px;
+  }
+  .intern-box .owed.zero { color: var(--wolfworks); }
+
+  .intern-box .split { display: flex; gap: 10px; flex-wrap: wrap; }
+  .intern-box .split span { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+
+  .intern-box .go {
+    margin-top: 24px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+    font-size: 11px; font-weight: 700;
+    color: var(--copper);
+    text-transform: uppercase; letter-spacing: 0.1em;
+    display: flex; align-items: center; gap: 6px;
+    transition: gap 0.25s var(--spring);
+  }
+  .intern-box:hover .go { gap: 12px; }
+
+  /* Approve (mark all paid) button on intern card */
+  .approve-btn {
+    display: block;
+    width: 100%;
+    margin-top: 10px;
+    padding: 11px;
+    background: var(--ink);
+    color: var(--paper);
+    font-size: 12px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.1em;
+    border: none; border-radius: var(--r-sm);
+    cursor: pointer;
+    transition: transform 0.2s var(--spring), box-shadow 0.2s var(--ease-out), background 0.15s;
+    will-change: transform;
+  }
+  .approve-btn:hover {
+    background: var(--copper);
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(184,98,64,.3);
+  }
+  .approve-btn:active { transform: translateY(0); box-shadow: none; transition-duration: 0.05s; }
+
+  /* In the drilled-in entries view, make paid toggle larger for boss */
+  .boss-view .paid-btn {
+    padding: 6px 16px;
+    font-size: 12px;
+  }
+
+  /* =====================================================================
+     PAID BUTTON
+  ===================================================================== */
+  .paid-btn {
+    padding: 4px 12px;
+    font-size: 10px; font-weight: 700;
+    border-radius: 999px;
+    cursor: pointer;
+    border: 1px solid;
+    letter-spacing: 0.04em;
+    transition: opacity 0.15s;
+  }
+  .paid-btn:hover { opacity: 0.7; transform: none; box-shadow: none; }
+  .paid-btn.yes { background: var(--wolfworks-bg); color: var(--wolfworks); border-color: var(--wolfworks-border); }
+  .paid-btn.no  { background: var(--danger-bg);    color: var(--danger);    border-color: var(--danger-border); }
+
+  /* =====================================================================
+     TABLE
+  ===================================================================== */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+
+  th {
+    font-size: 9px; font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.1em;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    cursor: pointer; user-select: none;
+    white-space: nowrap;
+  }
+  th:hover { color: var(--ink); }
+
+  td { padding: 13px 14px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr { transition: background 0.12s; }
+  tbody tr:hover { background: var(--paper); }
+
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+  .mini-btn { padding: 5px 10px; font-size: 12px; }
+
+  /* =====================================================================
+     WEEKLY SUMMARY
+  ===================================================================== */
+  .week-block {
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    margin-bottom: 12px;
+    overflow: hidden;
+    background: var(--white);
+    transition: box-shadow 0.2s var(--ease-out), transform 0.3s var(--spring);
+    will-change: transform;
+  }
+  .week-block:hover { box-shadow: var(--e2); transform: translateY(-2px); }
+
+  .week-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 14px 20px;
+    background: var(--paper);
+    border-bottom: 1px solid var(--border);
+  }
+  .week-head .range {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-weight: 700; font-size: 15px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .week-head .totals { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .week-body { padding: 14px 20px; }
+  .breakdown { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; }
+  .breakdown span { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+
+  /* =====================================================================
+     TABS
+  ===================================================================== */
+  .tabs {
+    display: flex; gap: 2px;
+    margin-bottom: 20px;
+    padding: 4px;
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
+    width: fit-content;
+    box-shadow: var(--e1);
+  }
+  .tabs button {
+    background: transparent;
+    color: var(--muted);
+    border: none;
+    border-radius: 6px;
+    padding: 7px 18px;
+    font-size: 12px; font-weight: 600;
+    box-shadow: none; letter-spacing: 0.02em;
+  }
+  .tabs button:hover { background: var(--paper); color: var(--ink); transform: none; box-shadow: none; }
+  .tabs button.active { background: var(--ink); color: var(--paper); }
+  .tabs button.active:hover { background: var(--ink-2); }
+
+  /* =====================================================================
+     MISC
+  ===================================================================== */
+  .empty { color: var(--muted); padding: 48px; text-align: center; font-size: 14px; }
+  .hint { font-size: 12px; color: var(--muted); line-height: 1.6; }
+
+  /* =====================================================================
+     LOGIN — Editorial split layout
+  ===================================================================== */
+  #login {
+    position: fixed; inset: 0;
+    background: var(--paper);
+    display: flex; align-items: stretch;
+    z-index: 50;
+  }
+
+  .login-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+
+  /* Left panel: editorial identity */
+  .login-left {
+    background: var(--ink);
+    padding: 80px 64px;
+    display: flex; flex-direction: column; justify-content: center;
+    position: relative;
+    overflow: hidden;
+  }
+  /* Decorative geometry — no gradient */
+  .login-left::after {
+    content: '';
+    position: absolute;
+    bottom: -120px; right: -120px;
+    width: 500px; height: 500px;
+    border-radius: 50%;
+    border: 1px solid rgba(245,242,236,.04);
+    pointer-events: none;
+  }
+
+  .login-eyebrow {
+    font-size: 9px; font-weight: 700;
+    color: var(--copper);
+    text-transform: uppercase; letter-spacing: 0.18em;
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 32px;
+    animation: slideLeft 0.6s var(--ease-out) 0.1s both;
+  }
+  .login-eyebrow::before {
+    content: '';
+    display: inline-block;
+    width: 22px; height: 1px;
+    background: var(--copper);
+  }
+
+  .login-headline {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 56px; font-weight: 900;
+    color: var(--paper);
+    line-height: 1.0; letter-spacing: -2.5px;
+    margin-bottom: 32px;
+    animation: fadeUp 0.8s var(--ease-out) 0.25s both;
+  }
+
+  .login-desc {
+    font-size: 14px; color: rgba(245,242,236,.45);
+    line-height: 1.7; max-width: 260px;
+    animation: fadeUp 0.7s var(--ease-out) 0.4s both;
+  }
+
+  /* Right panel: form */
+  .login-right {
+    background: var(--white);
+    padding: 80px 64px;
+    display: flex; flex-direction: column; justify-content: center;
+    border-left: 1px solid var(--border);
+    animation: fadeIn 0.5s var(--ease-out) 0.2s both;
+  }
+
+  #loginForm { width: 100%; max-width: 340px; }
+
+  #loginForm h2 {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 28px; font-weight: 700;
+    color: var(--ink); letter-spacing: -0.8px;
+    margin-bottom: 36px;
+  }
+
+  #loginForm .subtitle { display: none; } /* subtitle lives on the left panel */
+
+  #loginForm label {
+    display: block;
+    font-size: 9px; font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.12em;
+    margin: 18px 0 7px;
+  }
+
+  #loginForm input { width: 100%; }
+
+  #loginForm button[type="submit"] {
+    width: 100%; margin-top: 30px;
+    padding: 14px; font-size: 14px;
+    border-radius: var(--r-sm);
+  }
+
+  #loginError {
+    color: var(--danger);
+    font-size: 12px; font-weight: 600;
+    margin-top: 14px; min-height: 18px;
+  }
+
+  #authToggle { margin: 16px 0 0; }
+  #authToggle a { color: var(--copper); font-size: 13px; }
+
+  .app-body[hidden] { display: none; }
+
+  /* =====================================================================
+     RESPONSIVE
+  ===================================================================== */
+  @media (max-width: 860px) {
+    .login-left { display: none; }
+    .login-split { grid-template-columns: 1fr; }
+    .login-right { padding: 60px 36px; }
+  }
+
+  @media (max-width: 900px) {
+    .cards-layout { grid-template-columns: 1fr; }
+    .cards-cluster { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  @media (max-width: 640px) {
+    header.app { padding: 0 20px; }
+    header.app .brand-sep, header.app .brand-sub { display: none; }
+    .wrap { padding: 28px 20px 80px; }
+    .panel { padding: 20px; }
+    .toolbar { flex-direction: column; align-items: stretch; }
+    .cards-cluster { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===================== LOGIN SCREEN ===================== -->
+<div id="login">
+  <div class="login-split">
+    <!-- Left: editorial identity panel -->
+    <div class="login-left">
+      <div class="login-eyebrow">Internship tracker</div>
+      <h1 class="login-headline">Track.<br>Every.<br>Hour.</h1>
+      <p class="login-desc">Wolfworks &amp; Goodword — hours logged, payments tracked, boss informed.</p>
+    </div>
+
+    <!-- Right: form -->
+    <div class="login-right">
+      <form id="loginForm">
+        <h2 id="loginHeading">Sign in</h2>
+
+        <div id="emailRow" style="display:none;">
+          <label for="loginEmail">Email</label>
+          <input id="loginEmail" type="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" />
+        </div>
+
+        <div id="nameRow">
+          <label for="loginUser" id="nameLabel">Name</label>
+          <input id="loginUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" />
+        </div>
+
+        <label for="loginPass">Password</label>
+        <input id="loginPass" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" />
+
+        <button type="submit" id="loginBtn">Sign in</button>
+        <div id="loginError"></div>
+
+        <p id="authToggle" style="display:none; margin:16px 0 0;">
+          <a href="#" id="authToggleLink">Need an account? Sign up</a>
+        </p>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== APP (hidden until login) ===================== -->
+<div class="app-body" id="appBody" hidden>
+<header class="app">
+  <div class="brand">
+    <div class="brand-mark">H<em>&amp;</em>P</div>
+    <div class="brand-sep"></div>
+    <div class="brand-sub">Wolfworks &amp; Goodword</div>
+  </div>
+  <div class="who">
+    <span class="who-name" id="whoLabel"></span>
+    <button id="logoutBtn">Log out</button>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- BOSS BOARD: a box per intern. Click a box to drill into that person. -->
+  <div id="bossBoard" style="display:none;">
+    <div class="board-header">
+      <h2>Interns</h2>
+    </div>
+    <div class="intern-grid" id="internGrid"></div>
+  </div>
+
+  <!-- Back button shown when the boss has drilled into one intern -->
+  <button type="button" class="ghost" id="backBtn" style="display:none; margin-bottom:16px;">← All interns</button>
+
+  <div class="cards" id="cards"></div>
+
+  <!-- ENTRY FORM (interns only; hidden for the view-only boss) -->
+  <div class="panel" id="formPanel">
+    <h2 id="formTitle">Log hours</h2>
+    <form id="entryForm" class="grid-form">
+      <input type="hidden" id="entryId" />
+      <label class="field">Date <input type="date" id="date" required /></label>
+      <label class="field">Start time <input type="time" id="start" required /></label>
+      <label class="field">End time <input type="time" id="end" required /></label>
+      <label class="field">Company
+        <select id="company"><option value="Wolfworks">Wolfworks</option><option value="Goodword">Goodword</option></select>
+      </label>
+      <label class="field">Rate $/hr <input type="number" id="rate" step="0.01" min="0" /></label>
+      <label class="field" style="grid-column:1/-1;">Notes (optional)
+        <textarea id="notes" placeholder="What did you work on?"></textarea>
+      </label>
+      <div class="row-btns" style="grid-column:1/-1;">
+        <button type="submit" id="saveBtn">Add entry</button>
+        <button type="button" class="ghost" id="cancelEdit" style="display:none;">Cancel</button>
+        <span class="hint" id="durationHint"></span>
+      </div>
+    </form>
+  </div>
+
+  <!-- FILTER TOOLBAR -->
+  <div class="panel" id="filterPanel">
+    <div class="toolbar">
+      <div class="left">
+        <!-- Intern filter: only shown to the boss -->
+        <label class="field" id="internFilterWrap" style="display:none;">Intern
+          <select id="filterIntern"><option value="All">All</option></select>
+        </label>
+        <label class="field">Company
+          <select id="filterCompany">
+            <option value="All">All</option><option value="Wolfworks">Wolfworks</option><option value="Goodword">Goodword</option>
+          </select>
+        </label>
+        <label class="field">Month <input type="month" id="filterMonth" /></label>
+        <label class="field">Status
+          <select id="filterPaid">
+            <option value="All">All</option><option value="Unpaid">Unpaid</option><option value="Paid">Paid</option>
+          </select>
+        </label>
+        <button type="button" class="ghost" id="clearFilters">Clear</button>
+      </div>
+      <div class="row-btns">
+        <button type="button" class="ghost" id="settingsBtn">Default rates</button>
+        <button type="button" class="ghost" id="exportBtn">Export CSV</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Default-rate settings -->
+  <div class="panel" id="settingsPanel" style="display:none;">
+    <h2>Default hourly rates</h2>
+    <p class="hint">Only sets the rate auto-filled into <em>new</em> entries. Existing entries keep their own saved rate, so this never rewrites history.</p>
+    <div class="grid-form">
+      <label class="field">Wolfworks $/hr <input type="number" id="rateWolf" step="0.01" min="0" /></label>
+      <label class="field">Goodword $/hr <input type="number" id="rateGood" step="0.01" min="0" /></label>
+      <div class="row-btns"><button type="button" id="saveRates">Save rates</button></div>
+    </div>
+  </div>
+
+  <div class="tabs" id="viewTabs">
+    <button id="tabSummary" class="active">Weekly summary</button>
+    <button id="tabEntries">All entries</button>
+  </div>
+
+  <div class="panel" id="summaryView">
+    <h2>Weekly totals (Mon–Sun)</h2>
+    <div id="weeks"></div>
+  </div>
+
+  <div class="panel" id="entriesView" style="display:none;">
+    <h2>All entries</h2>
+    <table>
+      <thead>
+        <tr>
+          <th data-sort="date">Date</th>
+          <th>Time</th>
+          <th class="internCol" data-sort="intern">Intern</th>
+          <th data-sort="company">Company</th>
+          <th class="num">Hours</th>
+          <th class="num">Rate</th>
+          <th class="num">Pay</th>
+          <th data-sort="paid">Paid</th>
+          <th>Notes</th>
+          <th class="editCol"></th>
+        </tr>
+      </thead>
+      <tbody id="entriesBody"></tbody>
+    </table>
+    <div class="empty" id="entriesEmpty" style="display:none;">No entries yet.</div>
+  </div>
+
+</div>
+</div><!-- /app-body -->
+
+<script>
+/* ===========================================================================
+   CONFIG
+=========================================================================== */
+const USE_SUPABASE = true;
+const SUPABASE_URL = "https://oolqzpzhqjthobrjzaen.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9vbHF6cHpocWp0aG9icmp6YWVuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI0Nzk3NzksImV4cCI6MjA5ODA1NTc3OX0.5PyEG5tN6y8iqah71uvzvIfuXxp0yEKZtQ_yUs7oAiI";
+
+const DEFAULT_RATES = { Wolfworks: 20, Goodword: 20 };
+
+/* USERS — edit this list to add/remove people.
+   role "intern" = logs & sees only their own hours.
+   role "boss"   = view-only, sees everyone, gets the Intern filter.
+   CHANGE THESE PASSWORDS before sharing the app. */
+const USERS = [
+  { name: "Sara", password: "sara123", role: "intern" },
+  { name: "Boss", password: "boss123", role: "boss"   },
+  // Add more interns by copying the Sara line above.
+];
+
+/* ===========================================================================
+   STORAGE LAYER
+   ---------------------------------------------------------------------------
+   Two backends behind the same four methods (all / save / remove + rates):
+     • USE_SUPABASE = false → browser localStorage (this device only).
+     • USE_SUPABASE = true  → a shared Supabase database (online, multi-device).
+   The rest of the app never needs to know which one is active.
+   Supabase setup (table + keys) is in README.md.
+=========================================================================== */
+
+// Only create the Supabase client when turned on AND the library actually loaded.
+const sb = (USE_SUPABASE && window.supabase)
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  : null;
+
+// The DB column "end" is a reserved SQL word, so in the table we use
+// start_time / end_time and translate to/from the app's start / end here.
+const toRow   = e => ({ ...(e.id ? { id: e.id } : {}), ...(e.user_id ? { user_id: e.user_id } : {}),
+                        date: e.date, start_time: e.start, end_time: e.end, company: e.company,
+                        rate: e.rate, notes: e.notes || "", intern: e.intern, paid: !!e.paid });
+const fromRow = r => ({ id: r.id, user_id: r.user_id, date: r.date, start: r.start_time, end: r.end_time,
+                        company: r.company, rate: Number(r.rate), notes: r.notes || "",
+                        intern: r.intern, paid: !!r.paid });
+
+const store = {
+  _key: "hours_entries_v1",
+  _ratesKey: "hours_rates_v1",
+
+  async all() {
+    if (sb) {
+      const { data, error } = await sb.from("entries").select("*");
+      if (error) { console.error("Supabase load failed:", error.message); return []; }
+      return data.map(fromRow);
+    }
+    return JSON.parse(localStorage.getItem(this._key) || "[]");
+  },
+
+  async save(entry) {
+    if (sb) {
+      const { error } = entry.id
+        ? await sb.from("entries").update(toRow(entry)).eq("id", entry.id)
+        : await sb.from("entries").insert(toRow(entry));   // DB generates the id
+      if (error) { console.error("Supabase save failed:", error.message); alert("Could not save — check your connection."); }
+      return entry;
+    }
+    const list = await this.all();
+    if (entry.id) { const i = list.findIndex(e => e.id === entry.id); if (i > -1) list[i] = entry; }
+    else { entry.id = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()+Math.random())); list.push(entry); }
+    localStorage.setItem(this._key, JSON.stringify(list));
+    return entry;
+  },
+
+  async remove(id) {
+    if (sb) {
+      const { error } = await sb.from("entries").delete().eq("id", id);
+      if (error) console.error("Supabase delete failed:", error.message);
+      return;
+    }
+    const list = (await this.all()).filter(e => e.id !== id);
+    localStorage.setItem(this._key, JSON.stringify(list));
+  },
+
+  // Default rates are a personal preference, kept on the device in both modes.
+  getRates() { return JSON.parse(localStorage.getItem(this._ratesKey) || "null") || {...DEFAULT_RATES}; },
+  setRates(r) { localStorage.setItem(this._ratesKey, JSON.stringify(r)); }
+};
+
+/* ===========================================================================
+   HELPERS
+=========================================================================== */
+function durationHours(start, end) {
+  if (!start || !end) return 0;
+  const [sh,sm] = start.split(":").map(Number);
+  const [eh,em] = end.split(":").map(Number);
+  let mins = (eh*60+em) - (sh*60+sm);
+  if (mins < 0) mins += 24*60;
+  return mins/60;
+}
+function mondayOf(dateStr) {
+  const d = new Date(dateStr + "T00:00:00");
+  const dow = (d.getDay()+6)%7;
+  d.setDate(d.getDate()-dow);
+  return d;
+}
+function fmtDate(d){ return d.toLocaleDateString("en-US",{month:"short",day:"numeric"}); }
+function weekRangeLabel(monday){ const s=new Date(monday); s.setDate(s.getDate()+6); return `${fmtDate(monday)} – ${fmtDate(s)}`; }
+function isoDate(d){ return d.toISOString().slice(0,10); }
+function money(n){ return "$" + n.toFixed(2); }
+function fmtHrs(n){ return n.toFixed(2) + "h"; }
+function companyClass(c){ return c === "Wolfworks" ? "wolf" : "good"; }
+
+/* ===========================================================================
+   STATE  (incl. logged-in user)
+=========================================================================== */
+let entries = [];
+let sortKey = "date", sortDir = -1;
+let currentTab = "summary";
+let currentUser = null;             // { name, role }
+
+const $ = id => document.getElementById(id);
+const isBoss = () => currentUser && currentUser.role === "boss";
+
+/* ===========================================================================
+   AUTH
+   ---------------------------------------------------------------------------
+   Two modes, chosen by USE_SUPABASE:
+     • Supabase OFF → simple local login against the USERS list (dev/offline).
+     • Supabase ON  → real accounts: sign up / sign in with email + password.
+       Passwords are hashed and stored by Supabase, never in this file.
+       A `profiles` row holds each user's display name + role ('intern'/'boss').
+       You make someone the boss by setting their role to 'boss' in the
+       Supabase table editor (see README).
+=========================================================================== */
+let signupMode = false;   // Supabase mode: false = sign in, true = sign up
+
+/* Load (or lazily create) the profile row for a logged-in Supabase user. */
+async function loadProfile(u) {
+  const { data } = await sb.from("profiles").select("*").eq("id", u.id).single();
+  if (data) return { id: u.id, name: data.name, role: data.role, email: u.email };
+  // No profile yet → create one as an intern (boss is promoted manually later).
+  const name = (u.user_metadata && u.user_metadata.name) || u.email;
+  await sb.from("profiles").insert({ id: u.id, name, role: "intern" });
+  return { id: u.id, name, role: "intern", email: u.email };
+}
+
+/* Adjust the login card for whichever mode/sub-mode we're in. */
+function renderLoginUI() {
+  if (sb) {                          // Supabase mode
+    $("emailRow").style.display = "block";
+    $("nameRow").style.display = signupMode ? "block" : "none";
+    $("nameLabel").textContent = "Name";
+    $("loginHeading").textContent = signupMode ? "Create account" : "Sign in";
+    $("loginBtn").textContent = signupMode ? "Create account" : "Sign in";
+    $("authToggle").style.display = "block";
+    $("authToggleLink").textContent = signupMode
+      ? "Have an account? Sign in" : "Need an account? Sign up";
+  } else {                           // Local mode (USERS list)
+    $("emailRow").style.display = "none";
+    $("nameRow").style.display = "block";
+    $("nameLabel").textContent = "Name";
+    $("authToggle").style.display = "none";
+    $("loginHeading").textContent = "Sign in";
+    $("loginBtn").textContent = "Sign in";
+  }
+}
+
+$("authToggleLink") && $("authToggleLink").addEventListener("click", (e) => {
+  e.preventDefault(); signupMode = !signupMode; $("loginError").textContent = ""; renderLoginUI();
+});
+
+async function doLogin(ev) {
+  if (ev) ev.preventDefault();
+  $("loginError").textContent = "";
+
+  // ---- Supabase mode: real email/password accounts ----------------------
+  if (sb) {
+    const email = $("loginEmail").value.trim();
+    const pass  = $("loginPass").value;
+    if (!email || !pass) { $("loginError").textContent = "Enter your email and password."; return; }
+    try {
+      if (signupMode) {
+        const name = $("loginUser").value.trim();
+        if (!name) { $("loginError").textContent = "Enter your name."; return; }
+        const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { name } } });
+        if (error) throw error;
+        if (!data.session) { $("loginError").textContent = "Account created. Now sign in."; signupMode = false; renderLoginUI(); return; }
+        await sb.from("profiles").insert({ id: data.user.id, name, role: "intern" });
+        currentUser = { id: data.user.id, name, role: "intern", email };
+      } else {
+        const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
+        if (error) throw error;
+        currentUser = await loadProfile(data.user);
+      }
+      startApp();
+    } catch (err) {
+      $("loginError").textContent = err.message || "Sign in failed.";
+    }
+    return;
+  }
+
+  // ---- Local mode: USERS list (dev/offline) -----------------------------
+  const name = $("loginUser").value.trim();
+  const pass = $("loginPass").value.trim();
+  const u = USERS.find(x => x.name.toLowerCase() === name.toLowerCase() && x.password.toLowerCase() === pass.toLowerCase());
+  if (!u) { $("loginError").textContent = "Wrong name or password."; return; }
+  currentUser = { name: u.name, role: u.role };
+  sessionStorage.setItem("hours_user", JSON.stringify(currentUser));
+  startApp();
+}
+// Wire login to every way it can be triggered, so a quirky form-submit can't block it:
+$("loginForm").addEventListener("submit", doLogin);                 // Enter key / native submit
+$("loginBtn").addEventListener("click", doLogin);                   // clicking the button
+$("loginPass").addEventListener("keydown", e => { if (e.key === "Enter") doLogin(e); });
+
+$("logoutBtn").addEventListener("click", async () => {
+  if (sb) await sb.auth.signOut();
+  sessionStorage.removeItem("hours_user");
+  location.reload();
+});
+
+/* The boss starts on the intern board (bossIntern === null) and drills into a
+   single intern by clicking a box. Interns never use the board. */
+let bossIntern = null;
+
+/* Apply role-based UI: boss is view-only & navigates via the intern board. */
+function applyRoleUI() {
+  $("whoLabel").textContent = `${currentUser.name} (${currentUser.role})`;
+  const boss = isBoss();
+  $("formPanel").style.display = boss ? "none" : "block";   // boss can't add entries
+  $("settingsBtn").style.display = boss ? "none" : "inline-block";
+  // The board replaces the intern dropdown for the boss, so keep the dropdown hidden.
+  $("internFilterWrap").style.display = "none";
+  document.querySelectorAll(".internCol").forEach(el => el.style.display = boss ? "table-cell" : "none");
+  document.querySelectorAll(".editCol").forEach(el => el.style.display = boss ? "none" : "table-cell");
+
+  if (boss) {  // populate the (hidden) intern filter
+    $("filterIntern").innerHTML = '<option value="All">All</option>' +
+      internNames().map(n => `<option value="${n}">${n}</option>`).join("");
+    bossIntern = null;            // always land on the board after login
+  } else {
+    $("bossBoard").style.display = "none";
+    $("backBtn").style.display = "none";
+  }
+}
+
+/* Known intern names. In Supabase mode this comes from the `profiles` table
+   (loaded into internNameCache); locally it's the USERS list. Either way we
+   also include anyone who appears in the entry data. */
+let internNameCache = null;
+async function loadInternNames() {
+  if (sb) {
+    const { data } = await sb.from("profiles").select("name, role");
+    internNameCache = (data || []).filter(p => p.role === "intern").map(p => p.name);
+  } else {
+    internNameCache = USERS.filter(u => u.role === "intern").map(u => u.name);
+  }
+}
+function internNames() {
+  const names = new Set(internNameCache || USERS.filter(u=>u.role==="intern").map(u=>u.name));
+  entries.forEach(e => { if (e.intern) names.add(e.intern); });
+  return [...names].sort();
+}
+
+/* Render one box per intern, each summarising hours and what's still owed. */
+function renderBossBoard() {
+  const agg = {};
+  internNames().forEach(n => agg[n] = { hrs:0, unpaid:0, paid:0, w:0, g:0 });
+  for (const e of entries) {
+    if (!agg[e.intern]) agg[e.intern] = { hrs:0, unpaid:0, paid:0, w:0, g:0 };
+    const h = durationHours(e.start,e.end), pay = h*Number(e.rate||0), a = agg[e.intern];
+    a.hrs += h;
+    if (e.paid) { a.paid += pay; }
+    else { a.unpaid += pay; if (e.company === "Wolfworks") a.w += pay; else a.g += pay; }  // w/g = unpaid per company
+  }
+  const names = internNames();
+  $("internGrid").innerHTML = names.length ? names.map(n => {
+    const a = agg[n];
+    return `<div class="intern-box reveal" data-intern="${n}">
+      <div class="name">${n}</div>
+      <div class="hrs">${fmtHrs(a.hrs)} logged</div>
+      <div class="owed-label">You owe</div>
+      <div class="owed ${a.unpaid < 0.005 ? 'zero' : ''}">${money(a.unpaid)}</div>
+      <div class="split">
+        <span><span class="chip wolf">Wolfworks</span> ${money(a.w)}</span>
+        <span><span class="chip good">Goodword</span> ${money(a.g)}</span>
+      </div>
+      <div class="go">View entries <span aria-hidden="true">→</span></div>
+      ${a.unpaid > 0.005 ? `<button class="approve-btn" data-approve="${n}">✓ Mark all paid</button>` : ''}
+    </div>`;
+  }).join("") : '<div class="empty">No interns yet.</div>';
+  scheduleReveal();
+}
+
+/* Switch the boss between the board and a single intern's detail view. */
+function updateBossLayout() {
+  if (!isBoss()) return;
+  const onBoard = bossIntern === null;
+  $("bossBoard").style.display = onBoard ? "block" : "none";
+  $("backBtn").style.display   = onBoard ? "none" : "inline-block";
+  $("cards").style.display       = onBoard ? "none" : "";
+  $("filterPanel").style.display = onBoard ? "none" : "block";
+  $("viewTabs").style.display    = onBoard ? "none" : "flex";
+  $("summaryView").style.display = (!onBoard && currentTab === "summary") ? "block" : "none";
+  $("entriesView").style.display = (!onBoard && currentTab === "entries") ? "block" : "none";
+  if (onBoard) renderBossBoard();
+}
+
+function openIntern(name) {
+  bossIntern = name;
+  $("filterIntern").value = name;   // drives filtered()
+  $("backBtn").textContent = "← All interns";
+  updateBossLayout();
+  renderAll();
+}
+function backToBoard() { bossIntern = null; updateBossLayout(); }
+
+async function markAllPaid(internName) {
+  const unpaid = entries.filter(e => e.intern === internName && !e.paid);
+  if (!unpaid.length) return;
+  await Promise.all(unpaid.map(e => { e.paid = true; return store.save(e); }));
+  entries = await store.all();
+  renderBossBoard();
+  scheduleReveal();
+}
+
+$("internGrid").addEventListener("click", async (ev) => {
+  const approveBtn = ev.target.closest(".approve-btn");
+  if (approveBtn) {
+    ev.stopPropagation();
+    const name = approveBtn.getAttribute("data-approve");
+    approveBtn.textContent = "Marking…";
+    approveBtn.disabled = true;
+    await markAllPaid(name);
+    return;
+  }
+  const box = ev.target.closest(".intern-box");
+  if (box) openIntern(box.getAttribute("data-intern"));
+});
+$("backBtn").addEventListener("click", backToBoard);
+
+/* ===========================================================================
+   FILTERING  (scoped by who is logged in)
+=========================================================================== */
+function filtered() {
+  const co = $("filterCompany").value;
+  const month = $("filterMonth").value;
+  const paidSel = $("filterPaid").value;     // All / Paid / Unpaid
+  const internSel = isBoss() ? $("filterIntern").value : currentUser.name;
+  return entries.filter(e => {
+    // Privacy rule: interns only see their own; boss sees all (or one, if filtered).
+    if (!isBoss()) { if (e.intern !== currentUser.name) return false; }
+    else if (internSel !== "All" && e.intern !== internSel) return false;
+    if (co !== "All" && e.company !== co) return false;
+    if (month && !e.date.startsWith(month)) return false;
+    if (paidSel === "Paid" && !e.paid) return false;
+    if (paidSel === "Unpaid" && e.paid) return false;
+    return true;
+  });
+}
+
+/* ===========================================================================
+   RENDER: cards
+=========================================================================== */
+function renderCards() {
+  const list = filtered();
+  const thisMon = isoDate(mondayOf(isoDate(new Date())));
+  let weekHrs=0, weekPay=0, totHrs=0, totPay=0, paidPay=0, unpaidPay=0;
+  let wolfUnpaid=0, goodUnpaid=0;
+  for (const e of list) {
+    const h = durationHours(e.start,e.end), pay = h*Number(e.rate||0);
+    totHrs+=h; totPay+=pay;
+    if (e.paid) paidPay+=pay; else unpaidPay+=pay;       // split paid vs outstanding
+    if (!e.paid) { if (e.company==="Wolfworks") wolfUnpaid+=pay; else goodUnpaid+=pay; }
+    if (isoDate(mondayOf(e.date))===thisMon){ weekHrs+=h; weekPay+=pay; }
+  }
+  $("cards").innerHTML = `
+    <div class="cards-layout">
+      <div class="card-hero reveal">
+        <span class="copper-line"></span>
+        <div class="label">Outstanding (unpaid)</div>
+        <div class="big">${money(unpaidPay)}</div>
+        <div class="sub">of ${money(totPay)} total earned &middot; ${fmtHrs(totHrs)} logged</div>
+      </div>
+      <div class="cards-cluster">
+        <div class="card reveal"><div class="label">This week</div><div class="big">${fmtHrs(weekHrs)}</div><div class="sub">${money(weekPay)} earned</div></div>
+        <div class="card reveal"><div class="label">Paid</div><div class="big">${money(paidPay)}</div><div class="sub">Settled</div></div>
+        <div class="card wolf reveal"><div class="label">Wolfworks</div><div class="big">${money(wolfUnpaid)}</div><div class="sub">still owed</div></div>
+        <div class="card good reveal"><div class="label">Goodword</div><div class="big">${money(goodUnpaid)}</div><div class="sub">still owed</div></div>
+      </div>
+    </div>`;
+  scheduleReveal();
+}
+
+/* ===========================================================================
+   RENDER: weekly summary
+=========================================================================== */
+function renderWeeks() {
+  const list = filtered();
+  const weeks = {};
+  for (const e of list) {
+    const key = isoDate(mondayOf(e.date));
+    const h = durationHours(e.start,e.end), pay = h*Number(e.rate||0);
+    if (!weeks[key]) weeks[key] = { hrs:0,pay:0, unpaid:0, w:{hrs:0,pay:0}, g:{hrs:0,pay:0} };
+    const wk = weeks[key]; wk.hrs+=h; wk.pay+=pay; if (!e.paid) wk.unpaid+=pay;
+    const slot = e.company==="Wolfworks" ? wk.w : wk.g; slot.hrs+=h; slot.pay+=pay;
+  }
+  const keys = Object.keys(weeks).sort().reverse();
+  if (!keys.length){ $("weeks").innerHTML = '<div class="empty">No hours match this filter.</div>'; return; }
+  $("weeks").innerHTML = keys.map(k => {
+    const wk = weeks[k], range = weekRangeLabel(new Date(k+"T00:00:00"));
+    const status = wk.unpaid < 0.005
+      ? '<span class="chip wolf">All paid</span>'
+      : `<span class="chip" style="background:var(--danger-bg);color:var(--danger);border-color:var(--danger-border);">${money(wk.unpaid)} unpaid</span>`;
+    return `<div class="week-block reveal">
+      <div class="week-head"><span class="range">${range} ${status}</span>
+        <span class="totals"><strong>${fmtHrs(wk.hrs)}</strong> &middot; <strong>${money(wk.pay)}</strong></span></div>
+      <div class="week-body"><div class="breakdown">
+        <span><span class="chip wolf">Wolfworks</span> ${fmtHrs(wk.w.hrs)} &middot; ${money(wk.w.pay)}</span>
+        <span><span class="chip good">Goodword</span> ${fmtHrs(wk.g.hrs)} &middot; ${money(wk.g.pay)}</span>
+      </div></div></div>`;
+  }).join("");
+  scheduleReveal();
+}
+
+/* ===========================================================================
+   RENDER: entries table
+=========================================================================== */
+function renderEntries() {
+  const boss = isBoss();
+  const list = filtered().slice().sort((a,b) => {
+    let av=a[sortKey], bv=b[sortKey];
+    return (av<bv?-1:av>bv?1:0)*sortDir;
+  });
+  $("entriesEmpty").style.display = list.length ? "none" : "block";
+  $("entriesBody").innerHTML = list.map(e => {
+    const h = durationHours(e.start,e.end), pay = h*Number(e.rate||0);
+    return `<tr>
+      <td>${new Date(e.date+"T00:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"})}</td>
+      <td>${e.start}–${e.end}</td>
+      ${boss ? `<td>${(e.intern||"—")}</td>` : ""}
+      <td><span class="chip ${companyClass(e.company)}">${e.company}</span></td>
+      <td class="num">${h.toFixed(2)}</td>
+      <td class="num">${money(Number(e.rate||0))}</td>
+      <td class="num">${money(pay)}</td>
+      <td><button class="paid-btn ${e.paid?'yes':'no'}" data-paid="${e.id}">${e.paid?'✓ Paid':'Unpaid'}</button></td>
+      <td>${(e.notes||"").replace(/</g,"&lt;")}</td>
+      ${boss ? "" : `<td class="num">
+        <button class="ghost mini-btn" data-edit="${e.id}">Edit</button>
+        <button class="danger mini-btn" data-del="${e.id}">Del</button></td>`}
+    </tr>`;
+  }).join("");
+}
+
+function renderAll() {
+  renderCards();
+  if (currentTab === "summary") renderWeeks(); else renderEntries();
+}
+
+/* ===========================================================================
+   FORM
+=========================================================================== */
+function resetForm() {
+  $("entryForm").reset();
+  $("entryId").value = "";
+  $("formTitle").textContent = "Log hours";
+  $("saveBtn").textContent = "Add entry";
+  $("cancelEdit").style.display = "none";
+  $("durationHint").textContent = "";
+  $("date").value = isoDate(new Date());
+  $("rate").value = store.getRates()[$("company").value];
+}
+$("company").addEventListener("change", () => {
+  if (!$("entryId").value) $("rate").value = store.getRates()[$("company").value];
+});
+function updateDurationHint() {
+  const h = durationHours($("start").value, $("end").value);
+  $("durationHint").textContent = h ? `Duration: ${h.toFixed(2)} h` : "";
+}
+$("start").addEventListener("input", updateDurationHint);
+$("end").addEventListener("input", updateDurationHint);
+
+$("entryForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const existing = $("entryId").value ? entries.find(x => x.id === $("entryId").value) : null;
+  const entry = {
+    id: $("entryId").value || undefined,
+    date: $("date").value, start: $("start").value, end: $("end").value,
+    company: $("company").value, rate: Number($("rate").value || 0),
+    notes: $("notes").value.trim(),
+    intern: currentUser.name,       // <-- stamp the owner's display name on every entry
+    user_id: existing ? existing.user_id : currentUser.id,   // owner id (for DB security rules)
+    paid: existing ? !!existing.paid : false   // keep paid status when editing
+  };
+  await store.save(entry);
+  entries = await store.all();
+  resetForm();
+  renderAll();
+});
+$("cancelEdit").addEventListener("click", resetForm);
+
+function startEdit(id) {
+  const e = entries.find(x => x.id === id);
+  if (!e) return;
+  // Safety: interns can only edit their own entries.
+  if (!isBoss() && e.intern !== currentUser.name) return;
+  $("entryId").value=e.id; $("date").value=e.date; $("start").value=e.start; $("end").value=e.end;
+  $("company").value=e.company; $("rate").value=e.rate; $("notes").value=e.notes||"";
+  $("formTitle").textContent="Edit entry"; $("saveBtn").textContent="Save changes";
+  $("cancelEdit").style.display="inline-block"; updateDurationHint();
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+$("entriesBody").addEventListener("click", async (ev) => {
+  const editId = ev.target.getAttribute("data-edit");
+  const delId  = ev.target.getAttribute("data-del");
+  const paidId = ev.target.getAttribute("data-paid");
+  if (editId) startEdit(editId);
+  if (delId && confirm("Delete this entry?")) {
+    await store.remove(delId); entries = await store.all(); renderAll();
+  }
+  // Paid toggle — both the intern (own entries) and the boss may flip it.
+  if (paidId) {
+    const e = entries.find(x => x.id === paidId);
+    if (e) { e.paid = !e.paid; await store.save(e); entries = await store.all(); renderAll(); }
+  }
+});
+
+/* ===========================================================================
+   SORTING / FILTERS / TABS / SETTINGS / EXPORT
+=========================================================================== */
+document.querySelectorAll("th[data-sort]").forEach(th => {
+  th.addEventListener("click", () => {
+    const k = th.getAttribute("data-sort");
+    if (sortKey === k) sortDir *= -1; else { sortKey = k; sortDir = 1; }
+    renderEntries();
+  });
+});
+$("filterCompany").addEventListener("change", renderAll);
+$("filterMonth").addEventListener("change", renderAll);
+$("filterIntern").addEventListener("change", renderAll);
+$("filterPaid").addEventListener("change", renderAll);
+$("clearFilters").addEventListener("click", () => {
+  // Keep the boss focused on the intern they drilled into; just clear the other filters.
+  $("filterCompany").value="All"; $("filterMonth").value=""; $("filterPaid").value="All";
+  renderAll();
+});
+
+$("tabSummary").addEventListener("click", () => switchTab("summary"));
+$("tabEntries").addEventListener("click", () => switchTab("entries"));
+function switchTab(tab) {
+  currentTab = tab;
+  $("tabSummary").classList.toggle("active", tab==="summary");
+  $("tabEntries").classList.toggle("active", tab==="entries");
+  $("summaryView").style.display = tab==="summary" ? "block":"none";
+  $("entriesView").style.display = tab==="entries" ? "block":"none";
+  if (isBoss()) updateBossLayout();   // keep board/detail visibility correct
+  renderAll();
+}
+
+$("settingsBtn").addEventListener("click", () => {
+  const p = $("settingsPanel"), open = p.style.display === "none";
+  p.style.display = open ? "block":"none";
+  if (open){ const r=store.getRates(); $("rateWolf").value=r.Wolfworks; $("rateGood").value=r.Goodword; }
+});
+$("saveRates").addEventListener("click", () => {
+  store.setRates({ Wolfworks:Number($("rateWolf").value||0), Goodword:Number($("rateGood").value||0) });
+  $("settingsPanel").style.display="none";
+  if (!$("entryId").value) $("rate").value = store.getRates()[$("company").value];
+});
+
+$("exportBtn").addEventListener("click", () => {
+  const boss = isBoss();
+  const head = ["Date","Start","End"].concat(boss?["Intern"]:[]).concat(["Company","Hours","Rate","Pay","Paid","Notes"]);
+  const rows = [head];
+  for (const e of filtered()) {
+    const h = durationHours(e.start,e.end);
+    rows.push([e.date,e.start,e.end].concat(boss?[e.intern||""]:[])
+      .concat([e.company,h.toFixed(2),Number(e.rate||0).toFixed(2),(h*Number(e.rate||0)).toFixed(2),(e.paid?"Yes":"No"),(e.notes||"").replace(/"/g,'""')]));
+  }
+  const csv = rows.map(r => r.map(c => `"${c}"`).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv],{type:"text/csv"}));
+  a.download = "hours.csv"; a.click();
+});
+
+/* ===========================================================================
+   MOTION SYSTEM
+   ---------------------------------------------------------------------------
+   scheduleReveal()   — IntersectionObserver for .reveal elements (staggered)
+   animateIn(els)     — imperative entrance for page-load choreography
+   All animations use only transform + opacity (no layout-thrashing).
+   prefers-reduced-motion is handled entirely in CSS.
+=========================================================================== */
+
+let _revealObserver = null;
+
+function scheduleReveal() {
+  if (_revealObserver) _revealObserver.disconnect();
+  let seq = 0;
+  _revealObserver = new IntersectionObserver((ioEntries) => {
+    ioEntries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      const el = entry.target;
+      // Use dataset.entranceDelay (page-load choreography) or incremental scroll delay
+      const ms = el.dataset.entranceDelay != null ? Number(el.dataset.entranceDelay) : seq * 55;
+      el.style.transitionDelay = ms + "ms";
+      el.classList.add("visible");
+      _revealObserver.unobserve(el);
+      if (el.dataset.entranceDelay == null) seq++;
+    });
+  }, { threshold: 0.06, rootMargin: "0px 0px -16px 0px" });
+
+  document.querySelectorAll(".reveal:not(.visible)").forEach(el => _revealObserver.observe(el));
+}
+
+/* Cinematic page-load entrance — stamp .reveal + staggered delay on visible panels */
+function animatePageIn() {
+  const wrap = document.querySelector(".wrap");
+  if (!wrap) return;
+  let i = 0;
+  [...wrap.children].forEach(el => {
+    const s = window.getComputedStyle(el);
+    if (s.display === "none" || el.hidden) return;
+    if (!el.classList.contains("reveal")) el.classList.add("reveal");
+    // Stagger via transitionDelay so IO fires them in sequence
+    el.dataset.entranceDelay = String(i * 65);
+    i++;
+  });
+}
+
+/* ===========================================================================
+   STARTUP
+=========================================================================== */
+async function startApp() {
+  entries = await store.all();
+  await loadInternNames();        // for the boss board / intern filter
+  $("login").style.display = "none";
+  $("appBody").hidden = false;
+  applyRoleUI();
+  resetForm();
+  switchTab("summary");
+  updateBossLayout();   // boss lands on the intern board; intern sees normal view
+  animatePageIn();      // stamp .reveal + stagger delays on visible panels
+  scheduleReveal();    // kick off IntersectionObserver for all .reveal elements
+}
+
+(async function init() {
+  renderLoginUI();
+  if (sb) {
+    // Supabase mode: resume an existing signed-in session if there is one.
+    const { data: { session } } = await sb.auth.getSession();
+    if (session) { currentUser = await loadProfile(session.user); startApp(); }
+    else { $("loginEmail").focus(); }
+  } else {
+    // Local mode: resume this-tab session from the simple USERS login.
+    const saved = sessionStorage.getItem("hours_user");
+    if (saved) { currentUser = JSON.parse(saved); startApp(); }
+    else { $("loginUser").focus(); }
+  }
+})();
+</script>
+</body>
+</html>
