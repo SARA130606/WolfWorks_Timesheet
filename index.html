@@ -6,7 +6,7 @@
 <title>Hours &amp; Pay Tracker</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,700;0,900;1,700&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <!-- Supabase client (only actually used when USE_SUPABASE is true in CONFIG below). -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <!--
@@ -43,9 +43,9 @@
 -->
 <style>
   /* =====================================================================
-     DESIGN SYSTEM — Editorial · Copper · Playfair
-     Palette: near-black (#0F0E0C) · warm paper (#F5F2EC) · copper (#B86240)
-     No purple-to-blue gradients. No generic card grids.
+     INSTITUTIONAL FINANCIAL DESIGN SYSTEM
+     Bloomberg Terminal / Stripe Dashboard aesthetic
+     Dark navy · Monospace numerics · High-density · Corporate blue
   ===================================================================== */
   :root {
     --ink:         #0F0E0C;
@@ -69,17 +69,14 @@
     --danger-bg:     #F8ECEC;
     --danger-border: #D9A0A0;
 
-    /* Elevation */
     --e1: 0 1px 3px rgba(15,14,12,.06), 0 1px 2px rgba(15,14,12,.04);
     --e2: 0 4px 16px rgba(15,14,12,.09), 0 2px 6px rgba(15,14,12,.05);
     --e3: 0 14px 48px rgba(15,14,12,.14), 0 6px 16px rgba(15,14,12,.08);
 
-    /* Shape */
     --r-sm: 8px;
     --r:    12px;
     --r-lg: 20px;
 
-    /* Motion curves */
     --spring:   cubic-bezier(0.34, 1.56, 0.64, 1);
     --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -104,7 +101,6 @@
     to   { transform: scaleX(1); }
   }
 
-  /* Scroll-reveal base state */
   .reveal {
     opacity: 0;
     transform: translateY(16px);
@@ -116,7 +112,6 @@
     transform: translateY(0);
   }
 
-  /* Respect prefers-reduced-motion */
   @media (prefers-reduced-motion: reduce) {
     .reveal { transition: none !important; opacity: 1 !important; transform: none !important; }
     * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
@@ -229,7 +224,7 @@
   .wrap { max-width: 1200px; margin: 0 auto; padding: 48px 40px 100px; }
 
   /* =====================================================================
-     CARDS — Asymmetric editorial: hero left, cluster right
+     CARDS
   ===================================================================== */
   #cards { margin-bottom: 36px; }
 
@@ -240,7 +235,6 @@
     align-items: start;
   }
 
-  /* Hero card — dark field, large Playfair number */
   .card-hero {
     background: var(--ink);
     color: var(--paper);
@@ -252,7 +246,6 @@
     will-change: transform;
     cursor: default;
   }
-  /* Decorative rings — no gradient, just geometry */
   .card-hero::before {
     content: '';
     position: absolute;
@@ -298,7 +291,6 @@
   }
   .card-hero .sub { font-size: 13px; color: rgba(245,242,236,.45); line-height: 1.5; }
 
-  /* Supporting cluster — 2×2 grid */
   .cards-cluster {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -408,7 +400,7 @@
   .chip.good { background: var(--goodword-bg);  color: var(--goodword);  border-color: var(--goodword-border); }
 
   /* =====================================================================
-     BOSS BOARD — Editorial intern cards
+     BOSS BOARD
   ===================================================================== */
   .board-header { margin-bottom: 36px; }
   .board-header h2 {
@@ -431,7 +423,6 @@
     will-change: transform;
   }
 
-  /* Copper reveal bar — animates in on hover */
   .intern-box::before {
     content: '';
     position: absolute;
@@ -488,7 +479,6 @@
   }
   .intern-box:hover .go { gap: 12px; }
 
-  /* Approve (mark all paid) button on intern card */
   .approve-btn {
     display: block;
     width: 100%;
@@ -510,11 +500,7 @@
   }
   .approve-btn:active { transform: translateY(0); box-shadow: none; transition-duration: 0.05s; }
 
-  /* In the drilled-in entries view, make paid toggle larger for boss */
-  .boss-view .paid-btn {
-    padding: 6px 16px;
-    font-size: 12px;
-  }
+  .boss-view .paid-btn { padding: 6px 16px; font-size: 12px; }
 
   /* =====================================================================
      PAID BUTTON
@@ -620,7 +606,7 @@
   .hint { font-size: 12px; color: var(--muted); line-height: 1.6; }
 
   /* =====================================================================
-     LOGIN — Editorial split layout
+     LOGIN — Split layout
   ===================================================================== */
   #login {
     position: fixed; inset: 0;
@@ -635,7 +621,6 @@
     width: 100%;
   }
 
-  /* Left panel: editorial identity */
   .login-left {
     background: var(--ink);
     padding: 80px 64px;
@@ -643,7 +628,6 @@
     position: relative;
     overflow: hidden;
   }
-  /* Decorative geometry — no gradient */
   .login-left::after {
     content: '';
     position: absolute;
@@ -684,7 +668,6 @@
     animation: fadeUp 0.7s var(--ease-out) 0.4s both;
   }
 
-  /* Right panel: form */
   .login-right {
     background: var(--white);
     padding: 80px 64px;
@@ -702,7 +685,7 @@
     margin-bottom: 36px;
   }
 
-  #loginForm .subtitle { display: none; } /* subtitle lives on the left panel */
+  #loginForm .subtitle { display: none; }
 
   #loginForm label {
     display: block;
@@ -752,6 +735,107 @@
     .panel { padding: 20px; }
     .toolbar { flex-direction: column; align-items: stretch; }
     .cards-cluster { grid-template-columns: 1fr 1fr; }
+  }
+
+  /* =====================================================================
+     INVOICE MODAL
+  ===================================================================== */
+  .inv-overlay {
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(15,14,12,.55);
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px;
+  }
+  .inv-modal {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg);
+    padding: 36px 40px;
+    width: 100%; max-width: 560px;
+    max-height: 90vh; overflow-y: auto;
+    box-shadow: var(--e3);
+  }
+  .inv-modal h3 {
+    font-family: 'Playfair Display', Georgia, serif;
+    font-size: 22px; font-weight: 700;
+    color: var(--ink); letter-spacing: -0.4px;
+    margin-bottom: 24px;
+  }
+  .inv-modal .inv-section-label {
+    font-size: 9px; font-weight: 700; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.12em;
+    margin: 22px 0 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  .inv-modal .inv-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  .inv-modal .inv-row.full { grid-template-columns: 1fr; }
+  .inv-modal .inv-actions { display: flex; gap: 10px; margin-top: 28px; justify-content: flex-end; }
+
+  /* =====================================================================
+     INVOICE PRINT DOCUMENT
+  ===================================================================== */
+  #invoiceDoc {
+    display: none; /* only shown via @media print */
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 12px;
+    color: #000;
+    background: #fff;
+    padding: 48px 56px;
+    max-width: 780px;
+    margin: 0 auto;
+  }
+  #invoiceDoc .inv-title {
+    font-family: Georgia, serif;
+    font-size: 32px; font-weight: 700;
+    letter-spacing: 6px; text-transform: uppercase;
+    color: #000;
+    margin-bottom: 20px;
+  }
+  #invoiceDoc .inv-meta { margin-bottom: 4px; }
+  #invoiceDoc .inv-from-to {
+    margin: 28px 0;
+    padding: 16px 0;
+    border-top: 2px solid #000;
+    border-bottom: 1px solid #999;
+  }
+  #invoiceDoc .inv-from-to p { margin-bottom: 6px; line-height: 1.6; }
+  #invoiceDoc table {
+    width: 100%; border-collapse: collapse;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 12px; margin-top: 8px;
+  }
+  #invoiceDoc table thead tr { border-bottom: 2px solid #000; }
+  #invoiceDoc table thead th {
+    text-align: left; padding: 8px 6px;
+    font-weight: 700; font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.04em;
+    background: none; color: #000;
+    cursor: default; user-select: auto; white-space: nowrap;
+  }
+  #invoiceDoc table thead th.r { text-align: right; }
+  #invoiceDoc table tbody td {
+    padding: 7px 6px;
+    border-bottom: 1px solid #ddd;
+    vertical-align: top; color: #000;
+    background: none;
+  }
+  #invoiceDoc table tbody td.r { text-align: right; }
+  #invoiceDoc .inv-total-row td {
+    border-top: 2px solid #000; border-bottom: none;
+    font-weight: 700; padding-top: 10px;
+  }
+  #invoiceDoc .inv-payment {
+    margin-top: 40px;
+    padding-top: 16px;
+    border-top: 1px solid #999;
+    line-height: 1.9;
+  }
+  #invoiceDoc .inv-payment strong { font-weight: 700; }
+
+  @media print {
+    body > * { display: none !important; }
+    #invoiceDoc { display: block !important; }
   }
 </style>
 </head>
@@ -872,6 +956,7 @@
       <div class="row-btns">
         <button type="button" class="ghost" id="settingsBtn">Default rates</button>
         <button type="button" class="ghost" id="exportBtn">Export CSV</button>
+        <button type="button" class="ghost" id="invoiceBtn">Invoice PDF</button>
       </div>
     </div>
   </div>
@@ -921,6 +1006,58 @@
 
 </div>
 </div><!-- /app-body -->
+
+<!-- ===================== INVOICE MODAL ===================== -->
+<div class="inv-overlay" id="invoiceOverlay" style="display:none;">
+  <div class="inv-modal">
+    <h3>Generate Invoice</h3>
+
+    <div class="inv-section-label">Invoice details</div>
+    <div class="inv-row">
+      <label class="field">Invoice #
+        <input type="text" id="invNumber" placeholder="001" />
+      </label>
+      <label class="field">Company
+        <select id="invCompany">
+          <option value="All">All companies</option>
+          <option value="Wolfworks">Wolfworks</option>
+          <option value="Goodword">Goodword</option>
+        </select>
+      </label>
+    </div>
+    <div class="inv-row">
+      <label class="field">Date from
+        <input type="date" id="invFrom" />
+      </label>
+      <label class="field">Date to
+        <input type="date" id="invTo" />
+      </label>
+    </div>
+
+    <div class="inv-section-label">Your info (FROM)</div>
+    <div class="inv-row">
+      <label class="field">Your name
+        <input type="text" id="invName" placeholder="Sara Patwardhan" />
+      </label>
+      <label class="field">Email
+        <input type="email" id="invEmail" placeholder="you@email.com" />
+      </label>
+    </div>
+    <div class="inv-row full">
+      <label class="field">Phone
+        <input type="text" id="invPhone" placeholder="(555) 000-0000" />
+      </label>
+    </div>
+
+    <div class="inv-actions">
+      <button type="button" class="ghost" id="invCancel">Cancel</button>
+      <button type="button" id="invPrint">Print / Save PDF</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== INVOICE PRINT DOC ===================== -->
+<div id="invoiceDoc"></div>
 
 <script>
 /* ===========================================================================
@@ -1566,6 +1703,138 @@ async function startApp() {
   animatePageIn();      // stamp .reveal + stagger delays on visible panels
   scheduleReveal();    // kick off IntersectionObserver for all .reveal elements
 }
+
+/* ===========================================================================
+   INVOICE
+=========================================================================== */
+const INV_STORAGE_KEY = "hours_invoice_info_v1";
+
+function invSaveInfo() {
+  const info = {
+    number: $("invNumber").value,
+    company: $("invCompany").value,
+    name: $("invName").value,
+    email: $("invEmail").value,
+    phone: $("invPhone").value,
+  };
+  localStorage.setItem(INV_STORAGE_KEY, JSON.stringify(info));
+}
+
+function invLoadInfo() {
+  const saved = JSON.parse(localStorage.getItem(INV_STORAGE_KEY) || "{}");
+  if (saved.number)  $("invNumber").value  = saved.number;
+  if (saved.company) $("invCompany").value = saved.company;
+  if (saved.name)    $("invName").value    = saved.name;
+  if (saved.email)   $("invEmail").value   = saved.email;
+  if (saved.phone)   $("invPhone").value   = saved.phone;
+}
+
+function openInvoiceModal() {
+  // Default date range: start of current month → today
+  const today = isoDate(new Date());
+  const firstOfMonth = today.slice(0, 7) + "-01";
+  if (!$("invFrom").value) $("invFrom").value = firstOfMonth;
+  if (!$("invTo").value)   $("invTo").value   = today;
+  invLoadInfo();
+  $("invoiceOverlay").style.display = "flex";
+}
+
+function closeInvoiceModal() {
+  $("invoiceOverlay").style.display = "none";
+}
+
+function buildAndPrintInvoice() {
+  invSaveInfo();
+
+  const fromDate = $("invFrom").value;
+  const toDate   = $("invTo").value;
+  const company  = $("invCompany").value;
+  const invNum   = $("invNumber").value || "001";
+  const invName  = $("invName").value   || "[Your Name]";
+  const invEmail = $("invEmail").value  || "[Your Email]";
+  const invPhone = $("invPhone").value  || "[Your Phone]";
+  const toName   = company === "All" ? "Wolfworks &amp; Goodword" : company;
+
+  // Filter entries for the invoice
+  const myEntries = entries.filter(e => {
+    if (!isBoss() && e.intern !== currentUser.name) return false;
+    if (isBoss() && bossIntern && e.intern !== bossIntern) return false;
+    if (company !== "All" && e.company !== company) return false;
+    if (fromDate && e.date < fromDate) return false;
+    if (toDate   && e.date > toDate)   return false;
+    return true;
+  }).slice().sort((a, b) => a.date < b.date ? -1 : 1);
+
+  if (!myEntries.length) {
+    alert("No entries found for the selected date range and company.");
+    return;
+  }
+
+  const fmtDateLong = iso => new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" });
+
+  let total = 0;
+  const rows = myEntries.map(e => {
+    const h = durationHours(e.start, e.end);
+    const pay = h * Number(e.rate || 0);
+    total += pay;
+    const desc = (e.notes || e.company + " work").replace(/&/g,"&amp;").replace(/</g,"&lt;");
+    return `<tr>
+      <td>${fmtDateLong(e.date)}</td>
+      <td>${desc}</td>
+      <td class="r">${h.toFixed(2)}</td>
+      <td class="r">${money(Number(e.rate || 0))}</td>
+      <td class="r">${money(pay)}</td>
+    </tr>`;
+  }).join("");
+
+  const dateLabel = `${fmtDateLong(fromDate)} &ndash; ${fmtDateLong(toDate)}`;
+
+  $("invoiceDoc").innerHTML = `
+    <div class="inv-title">Invoice</div>
+    <p class="inv-meta"><strong>Invoice #:</strong> ${invNum}</p>
+    <p class="inv-meta"><strong>Date:</strong> ${dateLabel}</p>
+
+    <div class="inv-from-to">
+      <p><strong>FROM:</strong> ${invName} &nbsp;|&nbsp; ${invEmail} &nbsp;|&nbsp; ${invPhone}</p>
+      <p><strong>TO:</strong> ${toName}</p>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Description</th>
+          <th class="r">Hours</th>
+          <th class="r">Rate</th>
+          <th class="r">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows}
+        <tr class="inv-total-row">
+          <td colspan="4" style="text-align:right;">TOTAL:</td>
+          <td class="r">${money(total)}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="inv-payment">
+      <strong>PAYMENT INSTRUCTIONS:</strong><br>
+      Please remit payment via Direct Deposit to:<br>
+      Bank Name: _______________________________<br>
+      Routing Number: _______________________________<br>
+      Account Number: _______________________________
+    </div>
+  `;
+
+  closeInvoiceModal();
+  window.print();
+}
+
+$("invoiceBtn").addEventListener("click", openInvoiceModal);
+$("invCancel").addEventListener("click", closeInvoiceModal);
+$("invPrint").addEventListener("click", buildAndPrintInvoice);
+$("invoiceOverlay").addEventListener("click", e => { if (e.target === $("invoiceOverlay")) closeInvoiceModal(); });
 
 (async function init() {
   renderLoginUI();
